@@ -440,6 +440,14 @@
       objId() {
         // 切换模型需要重新获取当前模型的数据
         this.fetchData()
+      },
+      'table.sort'() {
+        // 排序变化后重新应用箭头激活色（DOM 操作不依赖 bk-magic-vue 的响应式）
+        this.$nextTick(() => this.syncSortCaretColor(this.table.sort))
+      },
+      'table.list'() {
+        // 数据重载后表头会重新渲染，内联样式会被清掉，这里重新应用排序箭头激活色
+        this.$nextTick(() => this.syncSortCaretColor(this.table.sort))
       }
     },
     async created() {
@@ -721,8 +729,38 @@
         })
       },
       handleSortChange(sort) {
-        this.table.sort = this.$tools.getSort(sort)
-        RouterQuery.refresh()
+        const newSort = this.$tools.getSort(sort)
+        // 排序值有变化才刷新请求，避免重复 refresh
+        if (newSort !== this.table.sort) {
+          this.table.sort = newSort
+          RouterQuery.refresh()
+        }
+      },
+      // sortable="custom" 下 bk-magic-vue 内部排序列激活态不生效，这里直接操作 DOM 给箭头着色
+      syncSortCaretColor(sort) {
+        const tableEl = this.$refs.table?.$el
+        if (!tableEl) return
+        tableEl.querySelectorAll('.bk-table-sort-caret').forEach((el) => {
+          el.style.borderTopColor = ''
+          el.style.borderBottomColor = ''
+        })
+        if (!sort) return
+        const isDesc = sort.startsWith('-')
+        const prop = isDesc ? sort.slice(1) : sort
+        const colIndex = this.table.header.findIndex(c => c.id === prop)
+        if (colIndex < 0) return
+        // 主表表头：第一个 th 是 selection 列，数据列从下标 1 开始
+        const headerTable = tableEl.querySelector('.bk-table-header')
+        if (!headerTable) return
+        const th = headerTable.querySelectorAll('thead th')[colIndex + 1]
+        if (!th) return
+        const caret = th.querySelector(`.bk-table-sort-caret.${isDesc ? 'descending' : 'ascending'}`)
+        if (!caret) return
+        if (isDesc) {
+          caret.style.borderTopColor = '#3a84ff'
+        } else {
+          caret.style.borderBottomColor = '#3a84ff'
+        }
       },
       handleSizeChange(size) {
         RouterQuery.set({
